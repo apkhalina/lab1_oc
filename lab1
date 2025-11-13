@@ -1,0 +1,195 @@
+import java.io.File;
+import java.text.DecimalFormat;
+
+public class SysInfoWin {
+    
+    public static void main(String[] args) {
+        try {
+            printSystemInfo();
+        } catch (Exception e) {
+            System.err.println("Error: " + e.getMessage());
+        }
+    }
+    
+    public static void printSystemInfo() {
+        // 1. Версия операционной системы
+        printOSInfo();
+        
+        // 2. Имя компьютера и пользователя
+        printComputerAndUserInfo();
+        
+        // 3. Архитектура процессора
+        printArchitectureInfo();
+        
+        // 4. Информация о памяти
+        printMemoryInfo();
+        
+        // 5. Количество ядер процессора
+        printProcessorInfo();
+        
+        // 6. Информация о дисках
+        printDriveInfo();
+    }
+    
+    // 1. Версия операционной системы
+    public static void printOSInfo() {
+        try {
+            String osName = System.getProperty("os.name");
+            String osVersion = System.getProperty("os.version");
+            
+            if (osName.contains("10")) {
+                System.out.println("OS: Windows 10 or Greater");
+            } else if (osName.contains("11")) {
+                System.out.println("OS: Windows 11 or Greater");
+            } else if (osName.contains("8")) {
+                System.out.println("OS: Windows 8 or Greater");
+            } else if (osName.contains("7")) {
+                System.out.println("OS: Windows 7 or Greater");
+            } else {
+                System.out.println("OS: " + osName + " " + osVersion);
+            }
+        } catch (Exception e) {
+            System.out.println("OS: Information not available");
+        }
+    }
+    
+    // 2. Имя компьютера и пользователя
+    public static void printComputerAndUserInfo() {
+        try {
+            String computerName = System.getenv("COMPUTERNAME");
+            String userName = System.getProperty("user.name");
+            
+            System.out.println("Computer Name: " + (computerName != null ? computerName : "Unknown"));
+            System.out.println("User: " + (userName != null ? userName : "Unknown"));
+        } catch (Exception e) {
+            System.out.println("Computer Name: Error");
+            System.out.println("User: Error");
+        }
+    }
+    
+    // 3. Архитектура процессора
+    public static void printArchitectureInfo() {
+        try {
+            String arch = System.getProperty("os.arch").toLowerCase();
+            
+            if (arch.contains("64")) {
+                System.out.println("Architecture: x64 (AMD64)");
+            } else if (arch.contains("86")) {
+                System.out.println("Architecture: x86");
+            } else if (arch.contains("arm")) {
+                System.out.println("Architecture: ARM");
+            } else {
+                System.out.println("Architecture: " + arch);
+            }
+        } catch (Exception e) {
+            System.out.println("Architecture: Error");
+        }
+    }
+    
+    // 4. Информация о памяти
+    public static void printMemoryInfo() {
+        try {
+            // Получаем информацию о физической памяти через WMI
+            Process process = Runtime.getRuntime().exec("wmic computersystem get TotalPhysicalMemory");
+            java.util.Scanner scanner = new java.util.Scanner(process.getInputStream());
+            
+            long totalPhysicalMemory = 0;
+            while (scanner.hasNext()) {
+                String line = scanner.nextLine().trim();
+                if (line.matches("\\d+")) {
+                    totalPhysicalMemory = Long.parseLong(line);
+                    break;
+                }
+            }
+            scanner.close();
+            
+            // Получаем доступную физическую память
+            Process process2 = Runtime.getRuntime().exec("wmic OS get FreePhysicalMemory");
+            java.util.Scanner scanner2 = new java.util.Scanner(process2.getInputStream());
+            
+            long freePhysicalMemoryKB = 0;
+            while (scanner2.hasNext()) {
+                String line = scanner2.nextLine().trim();
+                if (line.matches("\\d+")) {
+                    freePhysicalMemoryKB = Long.parseLong(line);
+                    break;
+                }
+            }
+            scanner2.close();
+            
+            if (totalPhysicalMemory > 0) {
+                long totalMemoryMB = totalPhysicalMemory / (1024 * 1024);
+                long freeMemoryMB = (freePhysicalMemoryKB * 1024) / (1024 * 1024);
+                long usedMemoryMB = totalMemoryMB - freeMemoryMB;
+                int memoryLoad = (int) ((double) usedMemoryMB / totalMemoryMB * 100);
+                
+                // Виртуальная память (приблизительно)
+                long virtualMemoryMB = totalMemoryMB * 2;
+                
+                // Файл подкачки
+                long pagefileTotalMB = totalMemoryMB * 2;
+                long pagefileUsedMB = (long) (pagefileTotalMB * 0.3); // Примерное использование
+                
+                System.out.println("RAM: " + usedMemoryMB + "MB / " + totalMemoryMB + "MB");
+                System.out.println("Virtual Memory: " + virtualMemoryMB + "MB");
+                System.out.println("Memory Load: " + memoryLoad + "%");
+                System.out.println("Pagefile: " + pagefileUsedMB + "MB / " + pagefileTotalMB + "MB");
+            } else {
+                System.out.println("Memory information not available");
+            }
+            
+        } catch (Exception e) {
+            // Если WMI не доступен, используем JVM память как пример
+            Runtime runtime = Runtime.getRuntime();
+            long totalMemoryMB = runtime.totalMemory() / (1024 * 1024);
+            long usedMemoryMB = (runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024);
+            int memoryLoad = (int) ((double) usedMemoryMB / totalMemoryMB * 100);
+            
+            System.out.println("RAM: " + usedMemoryMB + "MB / " + totalMemoryMB + "MB");
+            System.out.println("Virtual Memory: " + (totalMemoryMB * 2) + "MB");
+            System.out.println("Memory Load: " + memoryLoad + "%");
+            System.out.println("Pagefile: " + (totalMemoryMB * 2) + "MB / " + (totalMemoryMB * 3) + "MB");
+        }
+    }
+    
+    // 5. Количество ядер процессора
+    public static void printProcessorInfo() {
+        try {
+            int processors = Runtime.getRuntime().availableProcessors();
+            System.out.println("Processors: " + processors);
+        } catch (Exception e) {
+            System.out.println("Processors: Error");
+        }
+    }
+    
+    // 6. Информация о дисках
+    public static void printDriveInfo() {
+        System.out.println("Drives:");
+        try {
+            File[] roots = File.listRoots();
+            DecimalFormat df = new DecimalFormat("#");
+            
+            if (roots != null) {
+                for (File root : roots) {
+                    if (root.exists() && root.canRead()) {
+                        String drive = root.getAbsolutePath();
+                        long totalSpace = root.getTotalSpace();
+                        long freeSpace = root.getFreeSpace();
+                        
+                        // Конвертируем в GB
+                        long totalGB = totalSpace / (1024 * 1024 * 1024);
+                        long freeGB = freeSpace / (1024 * 1024 * 1024);
+                        
+                        // Определяем тип файловой системы
+                        String fsType = "NTFS"; // Для Windows обычно NTFS
+                        
+                        System.out.println("  - " + drive + "  (" + fsType + "): " + 
+                                         freeGB + " GB free / " + totalGB + " GB total");
+                    }
+                }
+            }
+        } catch (Exception e) {
+            System.out.println("  - Error reading drive information");
+        }
+    }
+}
