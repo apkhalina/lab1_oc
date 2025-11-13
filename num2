@@ -1,1 +1,235 @@
 
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import java.text.DecimalFormat;
+
+public class SystemInfoLinux {
+
+    // DecimalFormat - для форматирования чисел
+    private static final DecimalFormat sizeFormat = new DecimalFormat("#,##0.0");
+
+    public static void main(String[] args) {
+        try {
+            printAllSystemInfo();
+        } catch (Exception e) {
+            System.err.println("Ошибка при получении системной информации: " + e.getMessage());
+        }
+    }
+
+    public static void printAllSystemInfo() throws IOException {
+        printOSInfo();
+        printKernelInfo();
+        printArchitecture();
+        printHostnameAndUser();
+        printMemoryInfo();
+        printProcessorInfo();
+        printLoadAverage();
+        printDrivesInfo();
+    }
+
+    // 1. Информация о дистрибутиве
+    private static void printOSInfo() throws IOException {
+        String osName = "Unknown";
+        String osVersion = "Unknown";
+
+        // Чтение /etc/os-release
+        if (Files.exists(Paths.get("/etc/os-release"))) {
+            List<String> lines = Files.readAllLines(Paths.get("/etc/os-release"));
+            for (String line : lines) {
+                if (line.startsWith("PRETTY_NAME=")) {
+                    osName = line.substring(13, line.length() - 1);
+                    break;
+                } else if (line.startsWith("NAME=") && osName.equals("Unknown")) {
+                    osName = line.substring(6, line.length() - 1);
+                } else if (line.startsWith("VERSION=") && osVersion.equals("Unknown")) {
+                    osVersion = line.substring(9, line.length() - 1);
+                }
+            }
+        }
+
+        if (!osName.equals("Unknown")) {
+            if (osName.contains("Ubuntu") || osName.contains("Debian")) {
+                System.out.println("OS: " + osName + " " + osVersion);
+            } else {
+                System.out.println("OS: " + osName);
+            }
+        } else {
+            System.out.println("OS: Unknown Linux distribution");
+        }
+    }
+
+    // 2. Информация о ядре через System.getProperty и /proc/version
+    private static void printKernelInfo() throws IOException {
+        try {
+            // Попробуем получить из системных свойств
+            String osVersion = System.getProperty("os.version");
+            if (osVersion != null && !osVersion.isEmpty()) {
+                System.out.println("Kernel: Linux " + osVersion);
+                return;
+            }
+        } catch (Exception e) {
+            // Игнорируем ошибки
+        }
+
+        // Чтение /proc/version
+        if (Files.exists(Paths.get("/proc/version"))) {
+            String version = Files.readString(Paths.get("/proc/version")).trim();
+            // Упрощаем вывод
+            if (version.length() > 50) {
+                version = version.substring(0, 50) + "...";
+            }
+            System.out.println("Kernel: " + version);
+        } else {
+            System.out.println("Kernel: Unknown");
+        }
+    }
+
+    // 3. Архитектура процессора
+    private static void printArchitecture() {
+        String arch = System.getProperty("os.arch");
+        if (arch != null && !arch.isEmpty()) {
+            System.out.println("Architecture: " + arch);
+        } else {
+            System.out.println("Architecture: Unknown");
+        }
+    }
+
+    // 4. Hostname и текущий пользователь
+    private static void printHostnameAndUser() {
+        // Hostname
+        try {
+            String hostname = Files.readString(Paths.get("/etc/hostname")).trim();
+            System.out.println("Hostname: " + hostname);
+        } catch (IOException e) {
+            System.out.println("Hostname: Unknown");
+        }
+
+        // Current user
+        String user = System.getProperty("user.name");
+        if (user != null && !user.isEmpty()) {
+            System.out.println("User: " + user);
+        } else {
+            System.out.println("User: Unknown");
+        }
+    }
+
+    // 5. Информация о памяти (RAM, Swap, Virtual)
+    private static void printMemoryInfo() throws IOException {
+        if (!Files.exists(Paths.get("/proc/meminfo"))) {
+            System.out.println("RAM: Unable to read memory info");
+            return;
+        }
+
+        Map<String, Long> memory = new HashMap<>();
+        List<String> lines = Files.readAllLines(Paths.get("/proc/meminfo"));
+
+        for (String line : lines) {
+            String[] parts = line.split("\\s+");
+            if (parts.length >= 2) {
+                String key = parts[0].substring(0, parts[0].length() - 1); // Убираем двоеточие
+                try {
+                    long value = Long.parseLong(parts[1]);
+                    memory.put(key, value);
+                } catch (NumberFormatException e) {
+                    // Пропускаем некорректные строки
+                }
+            }
+        }
+
+        // RAM информация
+        if (memory.containsKey("MemTotal") && memory.containsKey("MemAvailable")) {
+            long totalMB = memory.get("MemTotal") / 1024;
+            long freeMB = memory.get("MemAvailable") / 1024;
+            System.out.println("RAM: " + freeMB + "MB free / " + totalMB + "MB total");
+        }
+
+        // Swap информация
+        if (memory.containsKey("SwapTotal") && memory.containsKey("SwapFree")) {
+            long swapTotalMB = memory.get("SwapTotal") / 1024;
+            long swapFreeMB = memory.get("SwapFree") / 1024;
+            System.out.println("Swap: " + swapTotalMB + "MB total / " + swapFreeMB + "MB free");
+        }
+
+        // Виртуальная память (VmallocTotal)
+        if (memory.containsKey("VmallocTotal")) {
+            long vmallocMB = memory.get("VmallocTotal") / 1024;
+            System.out.println("Virtual memory: " + vmallocMB + " MB");
+        }
+    }
+
+    // 6. Количество процессоров
+    private static void printProcessorInfo() {
+        int processors = Runtime.getRuntime().availableProcessors();
+        System.out.println("Processors: " + processors);
+    }
+
+    // 7. Загрузка процессора
+    private static void printLoadAverage() throws IOException {
+        if (Files.exists(Paths.get("/proc/loadavg"))) {
+            String loadavg = Files.readString(Paths.get("/proc/loadavg")).trim();
+            String[] loads = loadavg.split("\\s+");
+            if (loads.length >= 3) {
+                System.out.println("Load average: " + loads[0] + ", " + loads[1] + ", " + loads[2]);
+            } else {
+                System.out.println("Load average: Unknown");
+            }
+        } else {
+            System.out.println("Load average: Unknown");
+        }
+    }
+
+    // 8. Информация о дисках
+    private static void printDrivesInfo() {
+        System.out.println("Drives:");
+
+        // Получаем корневые диски
+        File[] roots = File.listRoots();
+        if (roots != null) {
+            for (File root : roots) {
+                try {
+                    long totalSpace = root.getTotalSpace();
+                    long freeSpace = root.getFreeSpace();
+                    long usedSpace = totalSpace - freeSpace;
+
+                    if (totalSpace > 0) {
+                        double totalGB = totalSpace / (1024.0 * 1024.0 * 1024.0);
+                        double freeGB = freeSpace / (1024.0 * 1024.0 * 1024.0);
+
+                        System.out.println("  " + root.getAbsolutePath() +
+                                "  " + getFileSystemType(root) +
+                                "  " + sizeFormat.format(freeGB) +
+                                "GB free / " + sizeFormat.format(totalGB) + "GB total");
+                    }
+                } catch (Exception e) {
+                    // Пропускаем ошибки доступа
+                }
+            }
+        } else {
+            System.out.println("  Unable to read disk information");
+        }
+    }
+
+    // Метод для определения типа файловой системы (упрощенный)
+    private static String getFileSystemType(File file) {
+        try {
+            // Для Linux можно попробовать определить тип через mount
+            Process process = Runtime.getRuntime().exec("mount");
+            BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
+
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.contains(file.getAbsolutePath())) {
+                    String[] parts = line.split("\\s+");
+                    if (parts.length >= 5) {
+                        return parts[4]; // Тип файловой системы обычно на 5-й позиции
+                    }
+                }
+            }
+            reader.close();
+        } catch (IOException e) {
+            // Игнорируем ошибки
+        }
+        return "unknown";
+    }
+}
